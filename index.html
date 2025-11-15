@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Advanced Finance Tracker</title>
+    <style>
+        body { font-family: Arial, sans-serif; background: #f5f5f5; padding: 20px; margin:0; }
+        .container { max-width: 900px; margin: 20px auto; background: white; padding: 20px; border-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.15); }
+        h2 { text-align: center; margin: 0 0 16px 0; }
+        input, select { width: 100%; padding: 10px; margin: 6px 0; border-radius: 6px; border: 1px solid #ccc; box-sizing: border-box; }
+        button { padding: 10px; border: none; border-radius: 6px; cursor: pointer; }
+        .btn-add { width: 100%; background: #111827; color: white; }
+        .dark { background: #0b1220; color: #e6eef8; }
+        .dark input, .dark select { background: #0f1724; color: #dbeafe; border-color: #334155; }
+        .list-item { background: #f3f4f6; padding: 10px; border-radius: 8px; display: flex; justify-content: space-between; margin-bottom: 8px; align-items:center; }
+        .summary { background: #e6ffed; padding: 15px; margin-top: 15px; border-radius: 10px; }
+        #chartContainer { margin-top: 20px; }
+        .top-row { display:flex; gap:10px; align-items:center; margin-bottom:10px; }
+        .col { flex:1; }
+        .small { width:120px; }
+        .controls { display:flex; gap:8px; margin-top:8px; }
+        .muted { color:#6b7280; font-size:13px; }
+        footer { text-align:center; color:#6b7280; font-size:13px; margin-top:16px; }
+        @media (max-width:600px){ .top-row{flex-direction:column} .small{width:100%} }
+    </style>
+</head>
+<body>
+    <div class="container" id="mainBox">
+        <h2>Advanced Personal Finance Tracker</h2>
+
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-bottom:10px;">
+            <button onclick="importSample()" style="background:#10b981;color:white;padding:8px 12px;border-radius:6px;">Import Sample</button>
+            <button onclick="exportCSV()" style="background:#3b82f6;color:white;padding:8px 12px;border-radius:6px;">Export CSV</button>
+            <button onclick="clearAll()" style="background:#ef4444;color:white;padding:8px 12px;border-radius:6px;">Clear All</button>
+            <button onclick="toggleDarkMode()" style="background:#374151;color:white;padding:8px 12px;border-radius:6px;">Toggle Dark</button>
+        </div>
+
+        <div class="top-row">
+            <div class="col">
+                <input id="name" placeholder="Description (e.g., Grocery, Salary, Rent)" />
+            </div>
+            <div class="small">
+                <input id="amount" type="number" placeholder="Amount" />
+            </div>
+            <div class="small">
+                <select id="type">
+                    <option value="income">Income</option>
+                    <option value="expense">Expense</option>
+                </select>
+            </div>
+            <div class="small">
+                <select id="category">
+                    <option>Food</option>
+                    <option>Travel</option>
+                    <option>Bills</option>
+                    <option>Shopping</option>
+                    <option>Medical</option>
+                    <option>Salary</option>
+                    <option>Other</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="controls">
+            <input id="date" type="date" class="small" />
+            <input id="note" placeholder="Note (optional)" />
+            <button class="btn-add" onclick="addEntry()">Add Entry</button>
+        </div>
+
+        <div class="summary" id="summaryBox">
+            <p><strong>Total Income:</strong> ₹<span id="totalIncome">0</span></p>
+            <p><strong>Total Expense:</strong> ₹<span id="totalExpense">0</span></p>
+            <p><strong>Balance:</strong> ₹<span id="balance">0</span></p>
+            <p class="muted">Data saved locally in your browser. Use Export CSV to backup.</p>
+        </div>
+
+        <h3 style="margin-top:18px;">Filter & Search</h3>
+        <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+            <select id="filter" onchange="render()" class="small">
+                <option value="all">All</option>
+                <option>Food</option>
+                <option>Travel</option>
+                <option>Bills</option>
+                <option>Shopping</option>
+                <option>Medical</option>
+                <option>Salary</option>
+                <option>Other</option>
+            </select>
+            <input id="search" placeholder="Search description or note" oninput="render()" />
+            <select id="sort" onchange="render()" class="small">
+                <option value="new">Newest</option>
+                <option value="old">Oldest</option>
+                <option value="high">High amount</option>
+                <option value="low">Low amount</option>
+            </select>
+        </div>
+
+        <div id="list"></div>
+
+        <h3>Income vs Expense Chart</h3>
+        <canvas id="chartCanvas" width="600" height="250"></canvas>
+
+        <footer>
+            Built for you — open the <strong>index.html</strong> in your browser to run. No server required.
+        </footer>
+    </div>
+
+    <script>
+        // Initialize
+        let entries = JSON.parse(localStorage.getItem("financeData") || "[]");
+
+        // Set default date to today
+        document.getElementById('date').value = new Date().toISOString().slice(0,10);
+
+        function save() {
+            localStorage.setItem("financeData", JSON.stringify(entries));
+        }
+
+        function addEntry() {
+            const name = document.getElementById("name").value.trim();
+            const amount = Number(document.getElementById("amount").value);
+            const type = document.getElementById("type").value;
+            const category = document.getElementById("category").value;
+            const date = document.getElementById("date").value || new Date().toISOString();
+            const note = document.getElementById("note").value.trim();
+
+            if (!name || !amount) return alert("Please fill description and amount");
+
+            entries.unshift({ name, amount, type, category, date, note, id: Date.now() });
+            save();
+            document.getElementById("name").value = "";
+            document.getElementById("amount").value = "";
+            document.getElementById("note").value = "";
+            render();
+        }
+
+        function removeEntry(id) {
+            if(!confirm('Delete this record?')) return;
+            entries = entries.filter(e => e.id !== id);
+            save();
+            render();
+        }
+
+        function clearAll() {
+            if(!confirm('Clear all records?')) return;
+            entries = [];
+            save();
+            render();
+        }
+
+        function importSample() {
+            const sample = [
+                { id: Date.now()+1, name: 'Monthly Salary', amount: 50000, type:'income', category:'Salary', date:'2025-11-01', note:'Company payroll' },
+                { id: Date.now()+2, name: 'Rent', amount: 12000, type:'expense', category:'Bills', date:'2025-11-02', note:'November rent' },
+                { id: Date.now()+3, name: 'Groceries', amount: 2500, type:'expense', category:'Food', date:'2025-11-05', note:'Weekly groceries' },
+                { id: Date.now()+4, name: 'Fuel', amount: 3000, type:'expense', category:'Travel', date:'2025-11-06', note:'' }
+            ];
+            entries = sample.concat(entries);
+            save();
+            render();
+        }
+
+        function exportCSV() {
+            if(entries.length===0){ alert('No data to export'); return; }
+            const rows = [['id','description','amount','type','category','date','note']];
+            entries.forEach(e => rows.push([e.id, e.name, e.amount, e.type, e.category, e.date, e.note]));
+            const csv = rows.map(r=>r.map(c=>`"${(''+c).replace(/"/g,'""')}"`).join(',')).join('\n');
+            const blob = new Blob([csv], {type:'text/csv'});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a'); a.href = url; a.download = 'finance_data.csv'; a.click(); URL.revokeObjectURL(url);
+        }
+
+        function drawChart(income, expense) {
+            const c = document.getElementById("chartCanvas").getContext("2d");
+            const w = 600, h = 250;
+            c.clearRect(0,0,w,h);
+            // Draw axes
+            c.fillStyle = '#111827';
+            c.fillRect(120, 200 - income/20, 100, income/20);
+            c.fillStyle = '#dc2626';
+            c.fillRect(360, 200 - expense/20, 100, expense/20);
+            c.fillStyle = '#374151';
+            c.font = '14px Arial';
+            c.fillText('Income', 130, 220);
+            c.fillText('Expense', 370, 220);
+            c.fillStyle = '#065f46';
+            c.fillText('₹' + income.toLocaleString(), 130, 190);
+            c.fillStyle = '#991b1b';
+            c.fillText('₹' + expense.toLocaleString(), 370, 190);
+        }
+
+        function render() {
+            const list = document.getElementById("list");
+            list.innerHTML = "";
+            const filter = document.getElementById("filter").value;
+            const search = document.getElementById("search").value.trim().toLowerCase();
+            const sort = document.getElementById("sort").value;
+
+            let totalIncome = 0, totalExpense = 0;
+            let filtered = entries.slice();
+
+            if(filter !== 'all') filtered = filtered.filter(e=>e.category===filter);
+            if(search) filtered = filtered.filter(e=>(e.name + ' ' + e.note).toLowerCase().includes(search));
+
+            if(sort === 'high') filtered.sort((a,b)=>b.amount-a.amount);
+            else if(sort === 'low') filtered.sort((a,b)=>a.amount-b.amount);
+            else if(sort === 'old') filtered.sort((a,b)=>a.id-b.id);
+            else filtered.sort((a,b)=>b.id-a.id); // new
+
+            filtered.forEach(e=>{
+                if(e.type==='income') totalIncome += e.amount;
+                else totalExpense += e.amount;
+
+                const div = document.createElement('div');
+                div.className = 'list-item';
+                div.innerHTML = `<div>
+                    <strong>${e.name}</strong> <span class="muted">(${e.category})</span><br>
+                    <span class="muted">${e.date} ${e.note? '- ' + e.note : ''}</span>
+                </div>
+                <div style="text-align:right">
+                    <div><strong>₹${e.amount.toLocaleString()}</strong></div>
+                    <div style="margin-top:6px"><button onclick="removeEntry(${e.id})" style="background:#ef4444;color:white;padding:6px;border-radius:6px;border:none;cursor:pointer;">Delete</button></div>
+                </div>`;
+                list.appendChild(div);
+            });
+
+            document.getElementById("totalIncome").innerText = totalIncome;
+            document.getElementById("totalExpense").innerText = totalExpense;
+            document.getElementById("balance").innerText = (totalIncome - totalExpense);
+
+            drawChart(totalIncome, totalExpense);
+        }
+
+        // initial render
+        render();
+    </script>
+</body>
+</html>
